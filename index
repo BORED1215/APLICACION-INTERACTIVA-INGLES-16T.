@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terminal Analizadora - Tiempos en Inglés</title>
+    <style>
+        body {
+            background-color: #0c0c0c;
+            color: #cccccc;
+            font-family: "Courier New", Courier, monospace;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            margin: 0;
+            box-sizing: border-box;
+        }
+        .terminal {
+            width: 100%;
+            max-width: 800px;
+            background-color: #121212;
+            border: 1px solid #333333;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border-radius: 4px;
+        }
+        pre {
+            margin: 0;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            line-height: 1.5;
+            font-size: 16px;
+        }
+        .input-line {
+            display: flex;
+            align-items: center;
+            margin-top: 15px;
+            font-size: 16px;
+        }
+        .input-label {
+            margin-right: 10px;
+            white-space: nowrap;
+        }
+        input[type="text"] {
+            background-color: #1a1a1a;
+            border: 1px solid #555555;
+            color: #ffffff;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 16px;
+            padding: 4px 8px;
+            width: 300px;
+            outline: none;
+        }
+        input[type="text"]:focus {
+            border-color: #888888;
+            background-color: #222222;
+        }
+        .ayuda-retorno {
+            color: #666666;
+            font-size: 13px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="terminal">
+    <div id="pantalla-output">
+        <!-- El contenido interactivo se carga aquí -->
+    </div>
+    
+    <div class="input-line">
+        <span id="label-dinamico" class="input-label">Selecciona una opción (1-4):</span>
+        <input type="text" id="opcion-input" autofocus autocomplete="off">
+    </div>
+    <div id="ayuda" class="ayuda-retorno">Escribe tu opción y presiona ENTER</div>
+</div>
+
+<script>
+    const TIEMPOS = {
+        "1": { nombre: "Present Simple", estructura: "Sujeto + Verbo (infinitivo / -s para 3ra persona) + Complemento", ejemplo: "He plays tennis / I weld the metal plate." },
+        "2": { nombre: "Present Continuous", estructura: "Sujeto + am/is/are + Verbo-ing + Complemento", ejemplo: "I am welding a metal plate." },
+        "3": { nombre: "Present Perfect Simple", estructura: "Sujeto + have/has + Verbo (participio) + Complemento", ejemplo: "He has played tennis." },
+        "4": { nombre: "Present Perfect Continuous", estructura: "Sujeto + have/has + been + Verbo-ing + Complemento", ejemplo: "He has been playing tennis." },
+        "5": { nombre: "Past Simple", estructura: "Sujeto + Verbo (pasado: -ed o irregular) + Complemento", ejemplo: "I welded the metal plate." },
+        "6": { nombre: "Past Continuous", estructura: "Sujeto + was/were + Verbo-ing + Complemento", ejemplo: "He was playing tennis." },
+        "7": { nombre: "Past Perfect Simple", estructura: "Sujeto + had + Verbo (participio) + Complemento", ejemplo: "He had played tennis." },
+        "8": { nombre: "Past Perfect Continuous", estructura: "Sujeto + had + been + Verbo-ing + Complemento", ejemplo: "He had been playing tennis." },
+        "9": { nombre: "Future Simple", estructura: "Sujeto + will + Verbo (infinitivo) + Complemento", ejemplo: "He will play tennis." },
+        "10": { nombre: "Future Continuous", estructura: "Sujeto + will be + Verbo-ing + Complemento", ejemplo: "He will be playing tennis." },
+        "11": { nombre: "Future Perfect Simple", estructura: "Sujeto + will have + Verbo (participio) + Complemento", ejemplo: "He will have played tennis." },
+        "12": { nombre: "Future Perfect Continuous", estructura: "Sujeto + will have been + Verbo-ing + Complemento", ejemplo: "He will have been playing tennis." },
+        "13": { nombre: "Conditional Simple", estructura: "Sujeto + would + Verbo (infinitivo) + Complemento", ejemplo: "He would play tennis." },
+        "14": { nombre: "Conditional Continuous", estructura: "Sujeto + would be + Verbo-ing + Complemento", ejemplo: "He would be playing tennis." },
+        "15": { nombre: "Conditional Perfect", estructura: "Sujeto + would have + Verbo (participio) + Complemento", ejemplo: "He would have played tennis." },
+        "16": { nombre: "Conditional Perfect Continuous", estructura: "Sujeto + would have been + Verbo-ing + Complemento", ejemplo: "He would have been playing tennis." }
+    };
+
+    const output = document.getElementById('pantalla-output');
+    const inputField = document.getElementById('opcion-input');
+    const labelDinamico = document.getElementById('label-dinamico');
+    const ayudaDiv = document.getElementById('ayuda');
+
+    let estadoActual = "menu"; 
+    let preguntaQuiz = {};
+    let opcionesQuiz = [];
+
+    // 1. Mostrar Menú Inicial idéntico a la terminal
+    function mostrarMenu() {
+        estadoActual = "menu";
+        labelDinamico.innerText = "Selecciona una opción (1-4):";
+        ayudaDiv.innerText = "Escribe tu opción y presiona ENTER";
+        inputField.value = "";
+        inputField.placeholder = "";
+        inputField.focus();
+        
+        output.innerHTML = `
+<pre>===================================================================
+                  ANALIZADOR DE TIEMPOS EN INGLÉS
+===================================================================
+1. Ver lista de estructuras (Los 16 tiempos)
+2. Analizar una oración escrita
+3. Jugar a adivinar el tiempo (Quiz interactivo)
+4. Salir
+===================================================================</pre>
+        `;
+    }
+
+    // Escucha la tecla ENTER
+    inputField.addEventListener('keydown', function(event) {
+        if (event.key === 'Enter') {
+            const valor = inputField.value.trim();
+            procesarEntrada(valor);
+        }
+    });
+
+    // Control del flujo de estados (Menu -> Opción seleccionada -> Retorno)
+    function procesarEntrada(valor) {
+        if (estadoActual === "menu") {
+            if (valor === "1") {
+                mostrarEstructuras();
+            } else if (valor === "2") {
+                prepararAnalizador();
+            } else if (valor === "3") {
+                iniciarQuiz();
+            } else if (valor === "4") {
+                despedida();
+            } else {
+                alert("Por favor, selecciona una opción válida del 1 al 4.");
+                inputField.value = "";
+            }
+        } else if (estadoActual === "estructuras_mostradas" || estadoActual === "analisis_resultado" || estadoActual === "quiz_resultado" || estadoActual === "salir") {
+            // Cualquier ENTER en pantallas de resultado regresa al menú principal
+            mostrarMenu();
+        } else if (estadoActual === "esperando_oracion") {
+            if (valor === "") return;
+            analizarOracion(valor);
+        } else if (estadoActual === "quiz_activo") {
+            evaluarQuiz(valor);
+        }
+    }
+
+    // OPCIÓN 1: Mostrar lista
+    function mostrarEstructuras() {
+        estadoActual = "estructuras_mostradas";
+        let texto = "===================================================================\n";
+        texto += "                   ESTRUCTURA DE LOS 16 TIEMPOS\n";
+        texto += "===================================================================\n\n";
+        
+        for (let k in TIEMPOS) {
+            texto += `${k}. ${TIEMPOS[k].nombre}\n`;
+            texto += `   Estructura: ${TIEMPOS[k].estructura}\n`;
+            texto += `   Ejemplo: ${TIEMPOS[k].ejemplo}\n\n`;
+        }
+        texto += "===================================================================\n";
+        
+        output.innerHTML = `<pre>${texto}</pre>`;
+        labelDinamico.innerText = "Presiona ENTER para volver al menú:";
+        ayudaDiv.innerText = "Presiona ENTER en el teclado";
+        inputField.value = "";
+        inputField.focus();
+    }
+
+    // OPCIÓN 2: Solicitar Oración
+    function prepararAnalizador() {
+        estadoActual = "esperando_oracion";
+        inputField.value = "";
+        output.innerHTML = `
+<pre>===================================================================
+                     ANALIZADOR DE ORACIONES
+===================================================================
+Ingresa la oración en inglés que deseas evaluar.
+(Ejemplo: I am weld a planch metal)
+===================================================================</pre>
+        `;
+        labelDinamico.innerText = "Escribe tu oración:";
+        ayudaDiv.innerText = "Escribe la oración y presiona ENTER";
+        inputField.focus();
+    }
+
+    // Algoritmo de detección de tiempos en JS
+    function analizarTiempoJS(oracion) {
+        let normalized = oracion.toLowerCase().trim().replace(/[^\w\s]/g, '');
+        let words = normalized.split(/\s+/);
+        let joined = " " + words.join(" ") + " ";
+
+        let has_ing = words.some(w => w.endsWith('ing'));
+        let has_be_present = words.some(w => ['am', 'is', 'are'].includes(w));
+        let has_be_past = words.some(w => ['was', 'were'].includes(w));
+
+        if (joined.includes(" would have been ")) return ["Conditional Perfect Continuous", null];
+        if (joined.includes(" would have ")) {
+            if (has_ing) return ["Conditional Perfect Continuous", null];
+            return ["Conditional Perfect", null];
+        }
+        if (joined.includes(" would be ")) return ["Conditional Continuous", null];
+        if (joined.includes(" would ")) return ["Conditional Simple", null];
+
+        if (joined.includes(" will have been ")) return ["Future Perfect Continuous", null];
+        if (joined.includes(" will have ")) {
+            if (has_ing) return ["Future Perfect Continuous", null];
+            return ["Future Perfect Simple", null];
+        }
+        if (joined.includes(" will be ")) return ["Future Continuous", null];
+        if (joined.includes(" will ")) return ["Future Simple", null];
+
+        if (joined.includes(" had been ")) return ["Past Perfect Continuous", null];
+        if (joined.includes(" had ")) {
+            if (has_ing) return ["Past Perfect Continuous", null];
+            return ["Past Perfect Simple", null];
+        }
+
+        if (joined.includes(" have been ") || joined.includes(" has been ")) return ["Present Perfect Continuous", null];
+        if (joined.includes(" have ") || joined.includes(" has ")) {
+            if (has_ing) return ["Present Perfect Continuous", null];
+            return ["Present Perfect Simple", null];
+        }
+
+        if (has_be_past) {
+            if (has_ing) return ["Past Continuous", null];
+            for (let i = 0; i < words.length; i++) {
+                if (['was', 'were'].includes(words[i]) && i < words.length - 1) {
+                    let nextWord = words[i+1];
+                    if (!['a', 'an', 'the', 'my', 'your', 'his', 'her', 'their', 'our'].includes(nextWord)) {
+                        return ["Past Continuous (Intento)", `Detecté "${words[i]} ${nextWord}". Si querías usar Past Continuous, recuerda agregar "-ing" al verbo principal (ej: "${words[i]} ${nextWord}ing").`];
+                    }
+                }
+            }
+            return ["Past Simple (con Verbo To Be)", null];
+        }
+
+        if (has_be_present) {
+            if (has_ing) return ["Present Continuous", null];
+            for (let i = 0; i < words.length; i++) {
+                if (['am', 'is', 'are'].includes(words[i]) && i < words.length - 1) {
+                    let nextWord = words[i+1];
+                    if (!['a', 'an', 'the', 'my', 'your', 'his', 'her', 'their', 'our'].includes(nextWord)) {
+                        return ["Present Continuous (Intento)", `Detecté "${words[i]} ${nextWord}". Para estructurar el Present Continuous de forma correcta, recuerda agregar "-ing" al verbo principal (ej: "${words[i]} ${nextWord}ing").`];
+                    }
+                }
+            }
+            return ["Present Simple (con Verbo To Be)", null];
+        }
+
+        let pastVerbs = ['did', 'went', 'saw', 'ate', 'drank', 'wrote', 'bought', 'broke', 'spoke', 'took', 'gave', 'made', 'built', 'welded'];
+        if (words.some(w => w.endsWith('ed')) || words.some(w => pastVerbs.includes(w))) {
+            return ["Past Simple", null];
+        }
+
+        return ["Present Simple", null];
+    }
+
+    // Mostrar el resultado de la oración
+    function analizarOracion(oracion) {
+        estadoActual = "analisis_resultado";
+        const [tiempo, advertencia] = analizarTiempoJS(oracion);
+        let formula = "Fórmula gramatical estándar.";
+        
+        for (let k in TIEMPOS) {
+            if (tiempo.includes(TIEMPOS[k].nombre)) {
+                formula = TIEMPOS[k].estructura;
+                break;
+            }
+        }
+
+        let texto = "===================================================================\n";
+        texto += `Oración Evaluada: "${oracion}"\n`;
+        texto += "===================================================================\n";
+        texto += `Tiempo gramatical detectado: ${tiempo}\n`;
+        texto += `Estructura Oficial: ${formula}\n`;
+        
+        if (advertencia) {
+            texto += `\n[Sugerencia de gramática]:\n--> ${advertencia}\n`;
+        }
+        texto += "===================================================================\n";
+
+        output.innerHTML = `<pre>${texto}</pre>`;
+        labelDinamico.innerText = "Presiona ENTER para volver:";
+        ayudaDiv.innerText = "Presiona ENTER para volver al menú principal";
+        inputField.value = "";
+        inputField.focus();
+    }
+
+    // OPCIÓN 3: Cargar Quiz
+    function iniciarQuiz() {
+        estadoActual = "quiz_activo";
+        inputField.value = "";
+        labelDinamico.innerText = "Tu respuesta (1-3):";
+        ayudaDiv.innerText = "Escribe 1, 2 o 3 y presiona ENTER";
+
+        const keys = Object.keys(TIEMPOS);
+        const randomKey = keys[Math.floor(Math.random() * keys.length)];
+        preguntaQuiz = TIEMPOS[randomKey];
+
+        const oracionEjemplo = preguntaQuiz.ejemplo.split('/')[0].trim();
+
+        opcionesQuiz = [preguntaQuiz.nombre];
+        while (opcionesQuiz.length < 3) {
+            let rKey = keys[Math.floor(Math.random() * keys.length)];
+            let randomNombre = TIEMPOS[rKey].nombre;
+            if (!opcionesQuiz.includes(randomNombre)) {
+                opcionesQuiz.push(randomNombre);
+            }
+        }
+        opcionesQuiz.sort(() => Math.random() - 0.5);
+
+        let texto = "===================================================================\n";
+        texto += "                         QUIZ INTERACTIVO\n";
+        texto += "===================================================================\n";
+        texto += `Analiza la siguiente oración:\n\n--> "${oracionEjemplo}"\n\n`;
+        texto += "Selecciona el tiempo correspondiente escribiendo su número:\n";
+        opcionesQuiz.forEach((opt, index) => {
+            texto += `${index + 1}. ${opt}\n`;
+        });
+        texto += "===================================================================\n";
+
+        output.innerHTML = `<pre>${texto}</pre>`;
+        inputField.focus();
+    }
+
+    // Evaluar la opción ingresada en el Quiz
+    function evaluarQuiz(valor) {
+        const index = parseInt(valor) - 1;
+        if (isNaN(index) || index < 0 || index >= opcionesQuiz.length) {
+            alert("Por favor ingresa una de las opciones válidas: 1, 2 o 3.");
+            inputField.value = "";
+            return;
+        }
+
+        estadoActual = "quiz_resultado";
+        let textoResult = "===================================================================\n";
+        if (opcionesQuiz[index] === preguntaQuiz.nombre) {
+            textoResult += "🎉 ¡RESPUESTA CORRECTA! Has identificado el tiempo gramatical.\n";
+        } else {
+            textoResult += `❌ INCORRECTO. La opción correcta era: ${preguntaQuiz.nombre}\n`;
+        }
+        textoResult += "===================================================================\n";
+
+        output.innerHTML = `<pre>${textoResult}</pre>`;
+        labelDinamico.innerText = "Presiona ENTER para continuar:";
+        ayudaDiv.innerText = "Regresa al menú principal con ENTER";
+        inputField.value = "";
+        inputField.focus();
+    }
+
+    // OPCIÓN 4: Despedirse
+    function despedida() {
+        estadoActual = "salir";
+        output.innerHTML = `
+<pre>===================================================================
+¡Gracias por usar el analizador de tiempos! Sigue practicando.
+===================================================================</pre>
+        `;
+        labelDinamico.innerText = "Presiona ENTER para reiniciar:";
+        ayudaDiv.innerText = "Presiona ENTER para cargar el menú de nuevo";
+        inputField.value = "";
+        inputField.focus();
+    }
+
+    // Inicialización inicial al abrir el navegador
+    mostrarMenu();
+</script>
+
+</body>
+</html>
